@@ -34,6 +34,7 @@ const FORMS = new Set([
   "season_group",
   "event",
   "spotlight",
+  "fyp_checkout",
 ]);
 const LIVE_HOST = /(^|\.)amsterdamparentproject\.nl$/;
 

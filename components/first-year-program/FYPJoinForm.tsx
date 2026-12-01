@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Logo from "@/components/Logo";
 import { BUNDLE_MULTI_EUR, BUNDLE_SINGLE_EUR } from "@/lib/fyp/pricing";
 import {
@@ -11,6 +11,7 @@ import {
   type Situation,
 } from "@/lib/fyp/situation";
 import FamilyTypeToggle from "@/components/first-year-program/FamilyTypeToggle";
+import { useTurnstile } from "@/components/TurnstileWidget";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -94,6 +95,7 @@ async function startCheckout(
   dueOrBirthMonth: string,
   dueOrBirthYear: string,
   members: Member[],
+  botCheck: { turnstileToken?: string; hp_company: string },
 ): Promise<string | null> {
   const res = await fetch("/api/checkout/fyp", {
     method: "POST",
@@ -104,6 +106,7 @@ async function startCheckout(
       dueOrBirthMonth,
       dueOrBirthYear,
       members,
+      ...botCheck,
     }),
   });
   const data = await res.json();
@@ -112,7 +115,9 @@ async function startCheckout(
     return null;
   }
   console.error("Checkout error:", data.error);
-  return CHECKOUT_FAILED;
+  // A 403 is the bot check, whose message tells the visitor what to do. Other
+  // errors are internal, so show a generic line instead.
+  return res.status === 403 ? data.error : CHECKOUT_FAILED;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +238,8 @@ export default function FYPJoinForm({
   // visitor picks it.
   const [isSingleParent, setIsSingleParent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const honeypotRef = useRef<HTMLInputElement>(null);
+  const turnstile = useTurnstile("fyp_checkout");
 
   // Derive situation from date. When no date selected, default to "expecting".
   const situation: Situation = deriveSituation(month, year);
@@ -315,13 +322,17 @@ export default function FYPJoinForm({
     setSubmitting(true);
     try {
       setValidationError(
-        await startCheckout(selectedFlow, familyType, month, year, members),
+        await startCheckout(selectedFlow, familyType, month, year, members, {
+          turnstileToken: turnstile.token,
+          hp_company: honeypotRef.current?.value ?? "",
+        }),
       );
     } catch (err) {
       console.error("Checkout error:", err);
       setValidationError(CHECKOUT_FAILED);
     } finally {
       setSubmitting(false);
+      turnstile.reset(); // a token works once
     }
   }
 
@@ -332,6 +343,23 @@ export default function FYPJoinForm({
           onSubmit={handleSubmit}
           className="bg-white dark:bg-brand-soft-charcoal rounded-2xl border border-brand-sand/60 shadow-sm p-8 space-y-6"
         >
+          {/* Honeypot: hidden from real users, left for bots to fill in */}
+          <input
+            ref={honeypotRef}
+            type="text"
+            name="company"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: "-9999px",
+              width: "1px",
+              height: "1px",
+              overflow: "hidden",
+            }}
+          />
+
           {/* Logo + header inside the white card */}
           <div className="flex flex-col items-center pb-2">
             <Logo size="52" style="mb-3" />
@@ -478,10 +506,12 @@ export default function FYPJoinForm({
               />
             </div>
 
+            {turnstile.widget && <div className="mt-4">{turnstile.widget}</div>}
+
             {/* Submit button */}
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || turnstile.pending}
               data-umami-event={`First Year Program: Join ${situation === "expecting" ? "expecting" : "baby"} bundle`}
               className="mt-4 w-full py-3 rounded-lg font-semibold text-white bg-brand-soft-green hover:bg-brand-soft-green/90 dark:bg-brand-goldenrod dark:hover:bg-brand-goldenrod/90 dark:text-brand-charcoal transition-colors focus:outline-none focus:ring-2 focus:ring-brand-soft-green/40 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >

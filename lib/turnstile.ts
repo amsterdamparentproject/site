@@ -2,11 +2,11 @@ import { headers } from "next/headers";
 
 /**
  * Server half of the Cloudflare Turnstile bot check on the site's public
- * forms: Directory access requests, Season Group joins, and event and
- * spotlight submissions. The browser
+ * forms: Directory access requests, Season Group joins, event and
+ * spotlight submissions, and First Year Program checkout. The browser
  * widget (components/TurnstileWidget.tsx) produces a one-time token; every
- * server action that accepts a public form calls this before doing anything
- * expensive (webhook, Storage upload, email, user row).
+ * server action or API route that accepts a public form calls this before doing
+ * anything expensive (webhook, Storage upload, email, Stripe session, user row).
  *
  * Mirrors postpartum-post/lib/turnstile.ts so both apps behave the same.
  *

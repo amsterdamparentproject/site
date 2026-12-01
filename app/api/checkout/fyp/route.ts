@@ -6,6 +6,7 @@ import {
 } from "@/lib/fyp/checkout-dedupe";
 import { NextResponse } from "next/server";
 import { logError } from "@/lib/log-error";
+import { verifyTurnstile } from "@/lib/turnstile";
 
 // FYP checkout flows (bundle-only since October 2026):
 //
@@ -22,6 +23,8 @@ import { logError } from "@/lib/log-error";
 //
 // Month/year are collected via the on-page form and passed as metadata.
 // A pending firstyear.accounts record is created here; the webhook activates it.
+// Because rows are written before payment, bot checks (honeypot + Cloudflare
+// Turnstile) run before anything touches Stripe or the database.
 
 type Flow = "expecting_bundle" | "baby_bundle";
 type FamilyType = "single" | "multi";
@@ -45,6 +48,9 @@ const FLOW_META: Record<Flow, { flow: string; plan_type: string }> = {
   baby_bundle: { flow: "baby_bundle", plan_type: "bundle" },
 };
 
+const BLOCKED_MESSAGE =
+  "We couldn't start your checkout. Please email hello@amsterdamparentproject.nl and we'll sign you up.";
+
 interface MemberInput {
   firstName: string;
   lastName: string;
@@ -59,12 +65,16 @@ export async function POST(req: Request) {
       dueOrBirthMonth,
       dueOrBirthYear,
       members,
+      turnstileToken,
+      hp_company: honeypot,
     }: {
       flow: Flow;
       familyType: FamilyType;
       dueOrBirthMonth?: string;
       dueOrBirthYear?: string;
       members?: MemberInput[];
+      turnstileToken?: string;
+      hp_company?: string;
     } = await req.json();
 
     if (!flow || !familyType) {
@@ -83,6 +93,18 @@ export async function POST(req: Request) {
         { error: `Unsupported flow: ${flow}` },
         { status: 400 },
       );
+    }
+
+    // Unlike the other forms, a honeypot hit can't fake success here (there is
+    // no checkout to send anyone to), so say what to do if a real person hits it.
+    if (honeypot) {
+      console.warn("[fyp checkout] blocked: honeypot field filled in");
+      return NextResponse.json({ error: BLOCKED_MESSAGE }, { status: 403 });
+    }
+
+    const human = await verifyTurnstile(turnstileToken);
+    if (human.ok === false) {
+      return NextResponse.json({ error: human.error }, { status: 403 });
     }
 
     const successUrl = `${DOMAIN}/programs/first-year/welcome?session_id={CHECKOUT_SESSION_ID}`;
