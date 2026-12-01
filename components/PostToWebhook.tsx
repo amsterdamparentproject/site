@@ -8,6 +8,8 @@ import {
   isEmailBlocked,
   isNumericOnlyEmail,
 } from "@/lib/supabase/queries/blocklist";
+import { recordFilteredSubmission } from "@/lib/supabase/queries/filtered-submissions";
+import { isConferenceTitle } from "@/lib/event-spam";
 import { sendSpotlightSubmissionEmail } from "@/lib/emails/spotlight-submission";
 import {
   spotlightTypes,
@@ -99,6 +101,23 @@ export const postEvent = async (data: FormData) => {
   const human = await verifyTurnstileForm(data);
   if (!human.ok) {
     return { success: false, status: 403, error: human.error };
+  }
+
+  // Conference invitations pass the bot checks, so they're filtered on
+  // content: logged quietly for an occasional look instead of going to the
+  // Slack review queue. If logging fails, fall through to normal review so a
+  // submission is never lost.
+  if (
+    isConferenceTitle(title) &&
+    (await recordFilteredSubmission({
+      title,
+      url,
+      email,
+      notes,
+      reason: "conference_title",
+    }))
+  ) {
+    return { success: true, status: 200, response: "ok" };
   }
 
   // Upload image to Supabase storage before sending to n8n so that the
