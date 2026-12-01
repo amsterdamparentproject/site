@@ -85,13 +85,16 @@ function Checkmark() {
 // Checkout action
 // ---------------------------------------------------------------------------
 
+const CHECKOUT_FAILED =
+  "Something went wrong. Please try again, or email hello@amsterdamparentproject.nl.";
+
 async function startCheckout(
   flow: Flow,
   familyType: FamilyType,
   dueOrBirthMonth: string,
   dueOrBirthYear: string,
   members: Member[],
-) {
+): Promise<string | null> {
   const res = await fetch("/api/checkout/fyp", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -106,9 +109,10 @@ async function startCheckout(
   const data = await res.json();
   if (data.url) {
     window.open(data.url, "_blank");
-  } else {
-    console.error("Checkout error:", data.error);
+    return null;
   }
+  console.error("Checkout error:", data.error);
+  return CHECKOUT_FAILED;
 }
 
 // ---------------------------------------------------------------------------
@@ -309,8 +313,16 @@ export default function FYPJoinForm({
     }
     setValidationError(null);
     setSubmitting(true);
-    await startCheckout(selectedFlow, familyType, month, year, members);
-    setSubmitting(false);
+    try {
+      setValidationError(
+        await startCheckout(selectedFlow, familyType, month, year, members),
+      );
+    } catch (err) {
+      console.error("Checkout error:", err);
+      setValidationError(CHECKOUT_FAILED);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
