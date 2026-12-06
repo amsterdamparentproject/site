@@ -27,6 +27,7 @@ const ReportIssueForm = ({
 
     try {
       const data = new FormData();
+      if (info.id) data.append("groupId", info.id);
       data.append("groupName", info.name);
       data.append("issue", issueType);
       data.append("originalInviteLink", info.link);

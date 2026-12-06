@@ -277,20 +277,46 @@ export const postManageDirectory = async (data, action = "add") => {
     }
   }
 
-  // Resolve groupId — use originalGroupName for updates (new name doesn't exist yet),
-  // fall back to groupName for adds (no originalGroupName present)
-  const lookupName = (
-    (formData.get("originalGroupName") as string) ||
-    (formData.get("groupName") as string)
-  )?.trim();
-  if (lookupName) {
-    const supabase = createServiceClient("directory");
-    const { data: group } = await supabase
-      .from("groups")
-      .select("id")
-      .eq("name", lookupName)
-      .single();
-    if (group?.id) formData.set("groupId", group.id);
+  // Resolve groupId. Forms send the group's id straight from the directory
+  // row; only fall back to a name lookup (originalGroupName for updates, since
+  // the new name doesn't exist yet) when none was sent. Name lookups fail on
+  // duplicate names, so never trust them over a supplied id.
+  const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const suppliedId = ((formData.get("groupId") as string) || "").trim();
+  if (UUID_RE.test(suppliedId)) {
+    formData.set("groupId", suppliedId);
+  } else {
+    formData.delete("groupId");
+    const lookupName = (
+      (formData.get("originalGroupName") as string) ||
+      (formData.get("groupName") as string)
+    )?.trim();
+    if (lookupName) {
+      const supabase = createServiceClient("directory");
+      const { data: group } = await supabase
+        .from("groups")
+        .select("id")
+        .eq("name", lookupName)
+        .single();
+      if (group?.id) formData.set("groupId", group.id);
+    }
+  }
+
+  // Updates and broken-link reports act on one row by id in n8n. Without an id the
+  // workflow would filter on an empty value, so refuse instead of guessing.
+  const needsGroupId =
+    action === "update" ||
+    (action === "report" && formData.get("issue") === "link");
+  if (needsGroupId && !formData.get("groupId")) {
+    console.error("postManageDirectory error: could not resolve groupId", {
+      action,
+    });
+    return {
+      success: false,
+      error: "Could not identify the group",
+      userCreated,
+    };
   }
 
   const result = await postToWebhook(url, formData);

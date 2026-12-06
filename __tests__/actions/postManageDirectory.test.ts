@@ -272,4 +272,60 @@ describe("postManageDirectory — email + userId + publicId resolution", () => {
       );
     });
   });
+  // ── groupId resolution ──────────────────────────────────────────────────────
+
+  describe("groupId resolution", () => {
+    const GROUP_ID = "8d03ebff-8824-4523-9a26-8c8817188887";
+
+    it("keeps a supplied groupId and skips the name lookup", async () => {
+      const { client } = mockUserLookupByEmail({ id: "u", public_id: "p" });
+
+      const formData = new FormData();
+      formData.append("email", "a@example.com");
+      formData.append("groupName", "Dadurdays");
+      formData.append("groupId", GROUP_ID);
+      const result = await postManageDirectory(formData, "update");
+
+      expect(result.success).toBe(true);
+      expect(formData.get("groupId")).toBe(GROUP_ID);
+      const tables = client.from.mock.calls.map((c: string[]) => c[0]);
+      expect(tables).not.toContain("groups");
+    });
+
+    it("rejects an update with no usable groupId before calling n8n", async () => {
+      mockUserLookupByEmail({ id: "u", public_id: "p" });
+
+      const formData = new FormData();
+      formData.append("email", "a@example.com");
+      formData.append("groupId", "not-a-uuid");
+      const result = await postManageDirectory(formData, "update");
+
+      expect(result.success).toBe(false);
+      expect(formData.get("groupId")).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("rejects a broken-link report with no groupId", async () => {
+      mockUserLookupByEmail({ id: "u", public_id: "p" });
+
+      const formData = new FormData();
+      formData.append("email", "a@example.com");
+      formData.append("issue", "link");
+      const result = await postManageDirectory(formData, "report");
+
+      expect(result.success).toBe(false);
+      expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it("lets an 'other' report through without a groupId", async () => {
+      mockUserLookupByEmail({ id: "u", public_id: "p" });
+
+      const formData = new FormData();
+      formData.append("email", "a@example.com");
+      formData.append("issue", "other");
+      const result = await postManageDirectory(formData, "report");
+
+      expect(result.success).toBe(true);
+    });
+  });
 });

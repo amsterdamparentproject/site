@@ -552,6 +552,7 @@ export default function DirectoryClient({
           <AdminGroupsDirectoryForm
             mode="edit"
             info={{
+              id: selectedGroupForEdit.id,
               name: selectedGroupForEdit.name,
               categories: selectedGroupForEdit.categories?.join(", ") || "",
               description: selectedGroupForEdit.description,
@@ -574,6 +575,7 @@ export default function DirectoryClient({
         {selectedGroupForReport && (
           <ReportIssueForm
             info={{
+              id: selectedGroupForReport.id,
               name: selectedGroupForReport.name,
               link: selectedGroupForReport.link,
             }}
@@ -591,6 +593,7 @@ export default function DirectoryClient({
         {selectedGroupForFixLink && (
           <FixLinkForm
             info={{
+              id: selectedGroupForFixLink.id,
               name: selectedGroupForFixLink.name,
               link: selectedGroupForFixLink.link,
             }}

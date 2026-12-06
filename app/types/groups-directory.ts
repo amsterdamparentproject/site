@@ -57,6 +57,7 @@ export interface UserInfo {
 
 // Fields required ONLY when editing
 export interface GroupDetails {
+  id?: string;
   name: string;
   link: string;
   categories: string;
@@ -69,6 +70,7 @@ export type EditFormInfo = UserInfo & GroupDetails;
 export type AddFormInfoNoAuth = Omit<AddFormInfo, "userName" | "userEmail">;
 
 export interface ReportFormInfo {
+  id?: string;
   name: string;
   link: string;
 }

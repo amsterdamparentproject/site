@@ -26,6 +26,7 @@ const FixLinkForm = ({
 
     try {
       const data = new FormData();
+      if (info.id) data.append("groupId", info.id);
       data.append("groupName", info.name);
       data.append("issue", "link");
       data.append("originalInviteLink", info.link);

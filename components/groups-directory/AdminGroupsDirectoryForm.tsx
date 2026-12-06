@@ -170,6 +170,8 @@ const AdminGroupsDirectoryForm = ({
       const data = new FormData();
       if (mode === "edit") {
         data.append("originalGroupName", info.name ?? formData.groupName);
+        const groupId = (info as EditFormInfo).id;
+        if (groupId) data.append("groupId", groupId);
       }
       data.append("groupName", formData.groupName);
       data.append("inviteLink", formData.inviteLink);
